@@ -56,6 +56,42 @@ class TestSectorRankingsThsFirst(unittest.TestCase):
             top, _bottom = self.fetcher.get_sector_rankings(1)
         self.assertEqual(top[0]["name"], "东财行业A")
 
+    def test_concurrent_calls_enter_ths_one_at_a_time(self):
+        """同花顺接口内部用 V8，并发进入会段错误（2026-11-19、11-27），必须串行。"""
+        import threading
+        import time
+
+        state = {"inside": 0, "max_inside": 0, "calls": 0}
+        guard = threading.Lock()
+
+        def fake_ths():
+            with guard:
+                state["inside"] += 1
+                state["calls"] += 1
+                state["max_inside"] = max(state["max_inside"], state["inside"])
+            time.sleep(0.05)
+            with guard:
+                state["inside"] -= 1
+            return _ths_df()
+
+        results = []
+        start = threading.Barrier(4)
+
+        def worker():
+            start.wait()
+            results.append(self.fetcher.get_sector_rankings(1))
+
+        with patch("akshare.stock_board_industry_summary_ths", side_effect=fake_ths):
+            threads = [threading.Thread(target=worker) for _ in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=10)
+
+        self.assertEqual(state["calls"], 4)
+        self.assertEqual(state["max_inside"], 1)
+        self.assertEqual([r[0][0]["name"] for r in results], ["生物制品"] * 4)
+
 
 if __name__ == "__main__":
     unittest.main()

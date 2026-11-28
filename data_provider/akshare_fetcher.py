@@ -67,6 +67,11 @@ _AKSHARE_HISTORY_CALL_TIMEOUT = 30.0
 _AKSHARE_TIMEOUT_PROCESS_JOIN_GRACE = 1.0
 _AKSHARE_TIMEOUT_PROCESS_START_METHOD = "spawn"
 
+# akshare 的同花顺板块接口每次都新建 py_mini_racer.MiniRacer()（V8）算 cookie，两个线程同时进去会段错误，
+# 整个进程直接退出（exit 139）。2026-11-19、11-27 的 A 股 DSA 都是两只股票并行分析、相隔约 70ms
+# 同时调 stock_board_industry_summary_ths 后崩的；串行调用的日子都正常。同花顺调用一次只放一个线程进。
+_THS_MINI_RACER_LOCK = threading.Lock()
+
 
 # User-Agent 池，用于随机轮换
 USER_AGENTS = [
@@ -2063,7 +2068,8 @@ class AkshareFetcher(BaseFetcher):
         try:
             self._set_random_user_agent()
             logger.info("[API调用] ak.stock_board_industry_summary_ths() 获取板块排行(同花顺)...")
-            df = ak.stock_board_industry_summary_ths()
+            with _THS_MINI_RACER_LOCK:
+                df = ak.stock_board_industry_summary_ths()
             if df is not None and not df.empty and {'板块', '涨跌幅'} <= set(df.columns):
                 return _get_rank_top_n(df, '涨跌幅', '板块', n)
             logger.warning("[Akshare] 同花顺行业板块汇总为空或缺列，尝试东财接口")

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- [修复] A 股日报偶发段错误、整个进程退出（exit 139；2026-11-19、11-27 各一次，当天日报和信号记录都没出）。两只股票并行分析时，东财板块排行失败后，两个线程几乎同时退到同花顺 `ak.stock_board_industry_summary_ths()`。akshare 这个接口每次都新建 `py_mini_racer.MiniRacer()`（V8）算 cookie，并发进入就会崩；两次调用相隔一分多钟、串行进入的日子都正常。同花顺这一步加了模块级锁，一次只放一个线程进去（`tests/test_akshare_sector_rankings_ths.py` 盯住）。
 - [改进] A 股持仓认出 Macd-Qlib 规则操作单的新判定「补核心」（action = add）：核心仓合计低于目标下限时，当天卫星卖单卖出的钱在卖单成交后买核心。判定列显示「补核心」，总览格写「补核心（买 N 股）」，「建议仓位」写「规则：补核心，卫星卖单成交后买 N 股，限价 P（当前 Y%，上限 X%）」；当天 LLM 给卖出 / 减仓时标冲突。
 - [改进] A 股持仓的「建议仓位」配合 Macd-Qlib 的核心 / 卫星仓位（2026-11-25 起，`portfolio/policy.json`）：卫星另有单只上限，超出的只在自身涨出的反弹日分批减。没到反弹日的判定显示「不动（等反弹减）」，仓位写「上限 X%，当前 Y%，超出部分等反弹日分批减，不加仓」；反弹日只减一部分时写「分批减：这次卖 N 股（到约 Z%）」，不再误写成「减到上限需卖 N 股」。`src/rule_actions.py` 新读 `target_weight`、`satellite_wait`（旧文件没有时按原样显示），字段契约同步加进 Macd-Qlib-Analyzer 的 `tests/test_dsa_contract.py`。
 - [chore] 读 Macd-Qlib-Analyzer 产出的五个模块（估值红旗、规则操作单、近 5 日涨幅分界线、本机资讯源、持仓名单脚本）在说明里注明：字段契约由那边的 `tests/test_dsa_contract.py` 盯住，改读的字段名要两边同步。
